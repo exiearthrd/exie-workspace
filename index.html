@@ -133,11 +133,30 @@ body{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 .av{border:1px solid var(--line);box-shadow:none}
 h2{font-size:15px}
 .grid th.tdy{background:var(--pri);color:var(--onpri);border-radius:10px}.grid th.tdy .mut{color:var(--onpri)}
+
+/* ===== Menu samping (layar lebar) ===== */
+#side{display:none}
+@media(min-width:820px){
+  nav{display:none}
+  body{padding-bottom:24px}
+  #side{display:flex;flex-direction:column;gap:2px;position:fixed;top:var(--hh,72px);left:0;bottom:0;width:214px;padding:12px 10px;background:var(--hdr);border-right:1px solid var(--line);overflow-y:auto;z-index:4}
+  #side button{display:flex;align-items:center;gap:11px;width:100%;border:0;background:none;color:var(--mut);font:inherit;font-size:14px;font-weight:600;padding:10px 12px;border-radius:10px;text-align:left;cursor:pointer;position:relative}
+  #side button:hover{background:var(--field)}
+  #side button.on{background:var(--field);color:var(--ink);font-weight:800}
+  #side button.on svg{stroke-width:2.4}
+  #side button svg{flex:none}
+  #side .sp-t{font-size:11px;font-weight:700;color:var(--mut);letter-spacing:.4px;text-transform:uppercase;padding:10px 12px 4px}
+  #side .bdg{position:static;margin-left:auto;display:none}
+  main{margin:0 0 0 214px;max-width:1040px;padding:14px 28px 24px}
+  .backmenu,.mgrid{display:none!important}
+  .toast{bottom:28px}
+}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body>
 <header><h1 id="ttl">Exie Art<small id="sub"></small></h1><button class="b sm" id="who"></button></header>
+<aside id="side"></aside>
 <main id="app"></main>
 <nav id="nav"></nav>
 <div id="modal"></div>
@@ -197,7 +216,7 @@ const monday=s=>{const d=new Date(s+'T00:00:00');const w=(d.getDay()+6)%7;d.setD
 const HARI=['Sen','Sel','Rab','Kam','Jum','Sab','Min'];
 const fmt=s=>{const d=new Date(s+'T00:00:00');return d.getDate()+'/'+(d.getMonth()+1)};
 const today=iso(new Date());
-function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2200)}
+function toast(m,ms){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),ms||2200)}
 
 /* ===== Penyimpanan: db bersama (jika tersedia) + cadangan lokal ===== */
 let DB=null,mode='lokal';
@@ -215,7 +234,7 @@ async function initStore(){
   let timer=setTimeout(()=>{mode='lokal (offline)';render()},10000);
   const sub=(name,fn)=>DB.collection(name).onSnapshot(s=>{clearTimeout(timer);fn(s.docs.map(d=>({...d.data(),id:d.id})));if(name==='staff'&&!s.metadata.fromCache)staffReady=true;lsSave();render();if(!s.metadata.fromCache&&!pruned[name]){pruned[name]=1;pruneOld(name)}},()=>{});
   sub('staff',a=>{S.staff=a.length?a:DEFAULT_STAFF.slice()});
-  sub('jobs',a=>S.jobs=a);sub('camps',a=>S.camps=a);sub('affs',a=>S.affs=a);sub('reqs',a=>S.reqs=a);sub('dinas',a=>S.dinas=a);sub('fu',a=>S.fu=a);
+  sub('jobs',a=>S.jobs=a);sub('camps',a=>S.camps=a);sub('affs',a=>S.affs=a);sub('reqs',a=>{const prev=new Set(S.reqs.map(x=>x.id));S.reqs=a;if(window.__reqReady){const nw=a.filter(x=>!prev.has(x.id)&&x.status==='Menunggu'&&canDecide(x));if(nw.length)toast('📩 Request baru dari '+nw.map(x=>nm(x.who)).join(', '),6000)}window.__reqReady=true});sub('dinas',a=>S.dinas=a);sub('fu',a=>S.fu=a);
   sub('shifts',a=>{S.shifts={};a.forEach(d=>S.shifts[d.id]=d.cells||{})});
   sub('live',a=>{S.live={};a.forEach(d=>S.live[d.id]=d)});
   sub('cfg',a=>{const c=a.find(x=>x.id==='main');if(c)S.cfg={...S.cfg,...c}});
@@ -256,11 +275,16 @@ const TABS=[['home','','Beranda'],['jadwal','','Jadwal'],['job','','Jobdesk'],['
 const SUBTAB={live:'more',camp:'more',aff:'more'}; // halaman di bawah menu Lainnya
 const navOf=t=>SUBTAB[t]||t;
 $('#nav').innerHTML=TABS.map(t=>`<button data-t="${t[0]}">${svgI(t[0])}${t[2]}<span class="bdg" id="bdg-${t[0]}"></span></button>`).join('');
+const SIDE=[['Utama',[['home','Beranda'],['jadwal','Jadwal Shift'],['job','Jobdesk'],['fu','Follow Up']]],['Marketing',[['live','Jadwal Live'],['camp','Campaign'],['aff','Affiliate']]],['Lainnya',[['more','Tim & Pengaturan']]]];
+$('#side').innerHTML=SIDE.map(g=>`<div class="sp-t">${g[0]}</div>`+g[1].map(t=>`<button data-t="${t[0]}">${svgI(t[0]==='jadwal'?'jadwal':t[0])}<span>${t[1]}</span>${t[0]==='fu'?'<span class="bdg" id="bdg-sfu"></span>':t[0]==='jadwal'?'<span class="bdg" id="bdg-sjadwal"></span>':''}</button>`).join('')).join('');
+$('#side').onclick=e=>{const b=e.target.closest('button');if(b){tab=b.dataset.t;render();scrollTo(0,0)}};
 $('#nav').onclick=e=>{const b=e.target.closest('button');if(b){tab=b.dataset.t;render();scrollTo(0,0)}};
 $('#who').onclick=()=>profileForm();
+addEventListener('resize',()=>{try{document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px')}catch(e){}});
 
 let staffReady=false;
 function render(){
+  try{document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px')}catch(e){}
   const mo=meObj();
   if(mo&&staffReady&&!(mo.ph&&mo.v===2)){me=null;try{localStorage.removeItem('exie_sess')}catch(e){}loginSel=mo.id;loginErr=''}
   if(!meObj()){if(loginSel&&$('#login-on'))return;showLogin();return}
@@ -268,10 +292,14 @@ function render(){
   $('#who').innerHTML=av(meObj(),26)+'<span>'+esc(meObj().nick)+' · '+esc(role())+'</span>';
   $('#sub').textContent='Data '+mode;
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===navOf(tab)));
+  document.querySelectorAll('#side button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
+  {const nr=reqPending().length,t=nr>9?'9+':String(nr);
+   for(const id of ['bdg-jadwal','bdg-sjadwal']){const e=document.getElementById(id);if(e){e.textContent=t;e.style.display=nr?(id==='bdg-sjadwal'?'inline-block':'block'):'none'}}
+   const nf=fuDueList().length;document.title=((nr+nf)?'('+(nr+nf)+') ':'')+'Exie Art';}
   const v={home:vHome,jadwal:vJadwal,live:vLive,job:vJob,fu:vFu,camp:vCamp,aff:vAff,more:vMore}[tab]();
-  const bd=$('#bdg-fu');if(bd){const n=fuDueList().length;bd.textContent=n>9?'9+':n;bd.style.display=n?'block':'none'}
+  const bd=$('#bdg-fu');if(bd){const n=fuDueList().length;bd.textContent=n>9?'9+':n;bd.style.display=n?'block':'none';const sb=$('#bdg-sfu');if(sb){sb.textContent=bd.textContent;sb.style.display=n?'inline-block':'none'}}
   if(document.activeElement&&['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)&&!$('#modal').innerHTML)return;
-  $('#app').innerHTML=(SUBTAB[tab]?`<button class="b sm" style="margin:4px 0 10px" onclick="tab='more';render();scrollTo(0,0)">‹ Menu</button>`:'')+v;
+  $('#app').innerHTML=(SUBTAB[tab]?`<button class="b sm backmenu" style="margin:4px 0 10px" onclick="tab='more';render();scrollTo(0,0)">‹ Menu</button>`:'')+v;
 }
 let pendingAct=null;
 function ask(msg,fn){pendingAct=fn;openModal(`<h2>${esc(msg)}</h2><div class="row" style="margin-top:10px"><button class="b p sp" onclick="runAsk()">Ya</button><button class="b sp" onclick="closeModal()">Batal</button></div>`)}
@@ -407,7 +435,7 @@ function vHome(){
   const lv=liveNow(),nx=nextCamp();
   const nextNeed=[...Array(7)].filter((_,i)=>backupState(addDays(next,i))==='need').length;
   const m=meObj();
-  return heroHtml(m,myShift,myJobs)+fuHome()+`<div class="card"><h2 style="margin-bottom:2px">Hari ini</h2><div style="font-weight:800;font-size:17px;margin-bottom:8px">${todayLong()}</div>
+  return heroHtml(m,myShift,myJobs)+reqHome()+fuHome()+`<div class="card"><h2 style="margin-bottom:2px">Hari ini</h2><div style="font-weight:800;font-size:17px;margin-bottom:8px">${todayLong()}</div>
    ${todayShift.length?todayShift.map(([s,c])=>`<div class="row" style="padding:3px 0">${av(s,24)}<span>${esc(s.nick)}</span><span class="sp"></span><span class="chip ${c==='OFF'?'r':c==='DL'?'b':''}">${(SHIFTS[c]||DLX).l}</span></div>`).join(''):'<div class="mut">Belum ada jadwal hari ini.</div>'}
    ${dlToday.map(x=>`<div class="chip b">📍 ${esc(x.dest)}: ${esc((x.who||[]).map(nm).join(', '))}</div>`).join('')}
    ${todayShift.length&&hosts<MIN_HOST?`<div class="chip r" style="margin-top:6px">⚠ Host aktif ${hosts} (minimal ${MIN_HOST})</div>`:''}
@@ -704,6 +732,11 @@ const fuDueList=()=>S.fu.filter(fuDue).sort((a,b)=>fuT(a.at)-fuT(b.at));
 function fuCard(f){
   const due=fuDue(f);
   return `<div class="card fu ${fuOver(f)?'over':''}" onclick="fuForm('${f.id}')"><div class="row"><span class="chip" style="${platSt(f.platform)}">${esc(f.platform)}</span><span class="chip ${FU_C[f.status]||''}">${esc(f.status)}</span><span class="sp"></span>${due?'<span class="chip r">⏰ follow up</span>':''}</div><b>${esc(f.acc)}</b><div>${esc(f.issue)}</div>${f.progress?`<div class="mut">↳ ${esc(f.progress)}</div>`:''}<div class="mut">Masalah ${fmtDT(f.at)} (${ago(f.at)} lalu) · Update ${fmtDT(f.upd)}${f.next?' · Ingatkan '+fmtDT(f.next):''}${f.pic?' · '+esc(nm(f.pic)):''}</div>${f.status!=='Selesai'?`<div class="row" style="margin-top:6px" onclick="event.stopPropagation()"><button class="b sm" onclick="fuQuick('${f.id}','Sudah Dibalas')">✓ Dibalas</button><button class="b sm" onclick="fuSnooze('${f.id}',2)">⏰ +2 jam</button><button class="b sm" onclick="fuQuick('${f.id}','Selesai')">Selesai</button></div>`:''}</div>`;
+}
+const reqPending=()=>S.reqs.filter(r=>r.status==='Menunggu'&&canDecide(r));
+function reqHome(){
+  const d=reqPending();if(!d.length)return '';const o=sub.open.rq;
+  return `<div class="card" onclick="togO('rq')" style="cursor:pointer"><div class="row"><b class="sp">📩 Request jadwal</b><span class="chip y">${d.length} menunggu persetujuan</span><span class="mut">${o?'▴':'▾'}</span></div>${o?`<div onclick="event.stopPropagation()" style="margin-top:6px">${d.sort((a,b)=>a.date.localeCompare(b.date)).map(r=>`<div class="fu-it"><div class="row"><b class="sp">${nm(r.who)}</b><span class="chip">${esc(r.type)}</span></div><div class="mut">${fmt(r.date)}${r.note?' · '+esc(String(r.note).slice(0,60)):''}</div><div class="row" style="margin-top:5px"><button class="b sm" onclick="decide('${r.id}','Disetujui')">✓ Setuju</button><button class="b sm" onclick="decide('${r.id}','Ditolak')">✕ Tolak</button></div></div>`).join('')}<button class="b sm" style="margin-top:8px" onclick="tab='jadwal';render();scrollTo(0,0)">Buka Jadwal</button></div>`:''}</div>`;
 }
 function fuHome(){
   const d=fuDueList();if(!d.length)return '';const o=sub.open.fu;
